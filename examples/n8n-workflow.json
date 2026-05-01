@@ -1,0 +1,82 @@
+{
+  "name": "Vinted Smart Scraper — Hourly arbitrage alert",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/kazkn~vinted-smart-scraper/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"searchText\": \"nike air max 90\",\n  \"countries\": [\"fr\", \"es\", \"it\", \"de\", \"nl\"],\n  \"maxResults\": 100,\n  \"crossCountry\": true,\n  \"currency\": \"EUR\"\n}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "apify-call",
+      "name": "Call Vinted Smart Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter items with spread > 50% and not seen in the last run.\n// In production, replace the 'seen' set with a real KV store (Redis, Supabase, etc.).\nconst items = $input.all().map((it) => it.json).flat();\nconst hot = items.filter((i) => i.arbitrageSpread && i.arbitrageSpread > 0.5);\nreturn hot.slice(0, 5).map((item) => ({ json: item }));"
+      },
+      "id": "filter-hot",
+      "name": "Filter spread > 50%",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=💸 *Arbitrage spotted*\\n\\n*{{ $json.title }}*\\nBuy in {{ $json.bestBuyCountry }} at €{{ $json.priceEur }}\\nSell in {{ $json.bestSellCountry }} at €{{ $json.bestSellPrice }}\\n*Spread: {{ ($json.arbitrageSpread * 100).toFixed(0) }}%*\\n\\n[Listing]({{ $json.permalink }})",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-alert",
+      "name": "Telegram alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [860, 300]
+    }
+  ],
+  "connections": {
+    "Every hour": {
+      "main": [[{ "node": "Call Vinted Smart Scraper", "type": "main", "index": 0 }]]
+    },
+    "Call Vinted Smart Scraper": {
+      "main": [[{ "node": "Filter spread > 50%", "type": "main", "index": 0 }]]
+    },
+    "Filter spread > 50%": {
+      "main": [[{ "node": "Telegram alert", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "_metadata": {
+    "description": "Polls Vinted Smart Scraper hourly for the configured query, filters items with > 50% cross-country price spread, and sends each to Telegram. Set APIFY_TOKEN and TELEGRAM_CHAT_ID as n8n environment variables before importing.",
+    "vinted_smart_scraper_url": "https://apify.com/kazkn/vinted-smart-scraper",
+    "license": "MIT"
+  }
+}

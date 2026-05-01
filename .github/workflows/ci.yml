@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Validate JSON files
+        run: |
+          for f in $(find . -name '*.json' -not -path './node_modules/*' -not -path './.git/*'); do
+            echo "Checking $f"
+            python -c "import json; json.load(open('$f'))" || { echo "Invalid JSON: $f"; exit 1; }
+          done
+
+      - name: Validate shell scripts
+        run: |
+          for f in $(find examples -name '*.sh'); do
+            echo "Checking $f"
+            bash -n "$f" || { echo "Bad bash: $f"; exit 1; }
+          done
+
+      - name: Validate Python syntax
+        run: |
+          for f in $(find examples -name '*.py'); do
+            echo "Checking $f"
+            python -m py_compile "$f"
+          done
+
+      - name: Validate JS syntax
+        run: |
+          for f in $(find examples -name '*.js'); do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+      - name: Lint required documentation
+        run: |
+          test -f README.md && echo "README.md OK" || (echo "README.md missing" && exit 1)
+          test -f LICENSE && echo "LICENSE OK" || (echo "LICENSE missing" && exit 1)
+          test -f CONTRIBUTING.md && echo "CONTRIBUTING.md OK" || (echo "CONTRIBUTING.md missing" && exit 1)
